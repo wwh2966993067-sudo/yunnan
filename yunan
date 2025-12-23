@@ -1,0 +1,642 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>合成云南大学 - 绝美风光版</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/matter-js/0.19.0/matter.min.js"></script>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            /* body 背景也换成模糊的校园景色，更有沉浸感 */
+            background: url('https://upload.wikimedia.org/wikipedia/commons/thumb/8/86/Huize_Hall%2C_Yunnan_University.jpg/1280px-Huize_Hall%2C_Yunnan_University.jpg') no-repeat center center fixed;
+            background-size: cover;
+            overflow: hidden;
+            font-family: 'Noto Serif SC', 'Songti SC', serif;
+            touch-action: none;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            height: 100vh;
+        }
+
+        #game-container {
+            position: relative;
+            width: 100%;
+            max-width: 450px;
+            height: 100%;
+            /* 核心修改：背景图片 + 半透明白色遮罩 */
+            background: linear-gradient(rgba(255, 255, 255, 0.85), rgba(255, 255, 255, 0.85)), 
+                        url('https://upload.wikimedia.org/wikipedia/commons/thumb/8/86/Huize_Hall%2C_Yunnan_University.jpg/800px-Huize_Hall%2C_Yunnan_University.jpg') no-repeat center bottom;
+            background-size: cover;
+            box-shadow: 0 0 30px rgba(0,0,0,0.3);
+            overflow: hidden;
+            backdrop-filter: blur(5px); /* 额外的毛玻璃效果 */
+        }
+
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+
+        .header {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            padding: 15px 0;
+            text-align: center;
+            background: rgba(255, 255, 255, 0.9); /*稍微透明一点*/
+            border-bottom: 1px solid rgba(0,0,0,0.1);
+            z-index: 10;
+            pointer-events: none;
+            backdrop-filter: blur(2px);
+        }
+
+        h1 {
+            margin: 0;
+            color: #8d2828; /* 云大红 */
+            font-size: 24px;
+            letter-spacing: 2px;
+            text-shadow: 0 1px 1px rgba(255,255,255,0.8);
+        }
+
+        .score-board {
+            margin-top: 4px;
+            font-size: 16px;
+            color: #555;
+            font-weight: bold;
+        }
+        
+        .score-num {
+            color: #d35400;
+            font-size: 20px;
+        }
+
+        #game-over {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0,0,0,0.85);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 100;
+            color: white;
+            display: none;
+            pointer-events: auto;
+            backdrop-filter: blur(5px);
+        }
+
+        .btn {
+            padding: 15px 40px;
+            background: linear-gradient(to bottom, #8d2828, #a93226); /* 按钮也换成云大红风格 */
+            color: #fff;
+            border: none;
+            border-radius: 30px;
+            font-size: 20px;
+            font-weight: bold;
+            cursor: pointer;
+            margin-top: 20px;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.3);
+        }
+
+        #loading-screen {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: #fff;
+            z-index: 200;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .loading-text {
+            font-size: 18px;
+            color: #333;
+            margin-bottom: 10px;
+        }
+
+        .progress-bar {
+            width: 200px;
+            height: 10px;
+            background: #eee;
+            border-radius: 5px;
+            overflow: hidden;
+        }
+
+        .progress-fill {
+            height: 100%;
+            background: #8d2828;
+            width: 0%;
+            transition: width 0.3s;
+        }
+        
+        .next-preview {
+            position: absolute;
+            top: 15px;
+            right: 15px;
+            width: 45px;
+            height: 45px;
+            border-radius: 50%;
+            border: 3px solid rgba(255,255,255,0.8);
+            overflow: hidden;
+            background: rgba(255,255,255,0.9);
+            z-index: 20;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.1);
+        }
+        
+        .next-preview canvas {
+            width: 100%;
+            height: 100%;
+        }
+
+        /* 音乐按钮样式 */
+        .music-btn {
+            position: absolute;
+            top: 15px;
+            left: 15px;
+            width: 40px;
+            height: 40px;
+            background: rgba(255, 255, 255, 0.9);
+            border-radius: 50%;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            cursor: pointer;
+            z-index: 50;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.1);
+            font-size: 20px;
+            user-select: none;
+            pointer-events: auto; /* 确保能点击 */
+        }
+    </style>
+</head>
+<body>
+
+<div id="game-container">
+    <div id="loading-screen">
+        <div class="loading-text">正在加载云大校园与校徽...</div>
+        <div class="progress-bar">
+            <div id="progress-fill" class="progress-fill"></div>
+        </div>
+    </div>
+
+    <!-- 音乐开关 -->
+    <div id="music-btn" class="music-btn">🔇</div>
+    <!-- 背景音乐 (BGM) - 月光下的凤尾竹 -->
+    <audio id="bgm" loop>
+        <source src="https://music.163.com/song/media/outer/url?id=5264842.mp3" type="audio/mpeg">
+    </audio>
+
+    <div class="header">
+        <h1>合成云南大学</h1>
+        <div class="score-board">得分: <span id="score" class="score-num">0</span></div>
+    </div>
+    
+    <div id="next-preview" class="next-preview"></div>
+
+    <div id="game-over">
+        <h2>🎉 恭喜毕业!</h2>
+        <p>最终学分: <span id="final-score">0</span></p>
+        <button class="btn" onclick="resetGame()">重修 (再来一次)</button>
+    </div>
+
+    <canvas id="world"></canvas>
+</div>
+
+<script>
+    // --- 配置：使用国内极速 CDN (jsDelivr) ---
+    const CDN_BASE = "https://fastly.jsdelivr.net/gh/dxcv/University-Logo@master/PNG/";
+
+    const UNI_THEME = [
+        { name: "清华大学", text: "清华", year: "1911", color: "#660874", radius: 25, score: 2 },
+        { name: "北京大学", text: "北大", year: "1898", color: "#8B0012", radius: 38, score: 4 },
+        { name: "复旦大学", text: "复旦", year: "1905", color: "#182C61", radius: 52, score: 8 },
+        { name: "浙江大学", text: "浙大", year: "1897", color: "#003F88", radius: 68, score: 16 },
+        { name: "中国人民大学", text: "人大", year: "1937", color: "#C8102E", radius: 82, score: 32 },
+        { name: "上海交通大学", text: "上交", year: "1896", color: "#002e6c", radius: 98, score: 64 },
+        { name: "西安交通大学", text: "西交", year: "1896", color: "#005CAB", radius: 115, score: 128 },
+        { name: "中山大学", text: "中大", year: "1924", color: "#00563F", radius: 132, score: 256 },
+        { name: "云南大学", text: "云大", year: "1922", color: "#A83636", radius: 155, score: 512 }
+    ];
+
+    const loadedImages = [];
+    const imageStatus = new Array(UNI_THEME.length).fill(false);
+    
+    // Matter.js 模块
+    const Engine = Matter.Engine,
+          Render = Matter.Render,
+          Runner = Matter.Runner,
+          Bodies = Matter.Bodies,
+          Composite = Matter.Composite,
+          Events = Matter.Events,
+          World = Matter.World;
+
+    let engine, canvas, ctx;
+    let width, height;
+    let currentBall = null;
+    let nextBallLevel = 0;
+    let isDropping = false;
+    let score = 0;
+    let gameOver = false;
+    let wallThickness = 60;
+    let dangerLineY = 160;
+
+    const scoreEl = document.getElementById('score');
+    const finalScoreEl = document.getElementById('final-score');
+    const gameOverEl = document.getElementById('game-over');
+    const container = document.getElementById('game-container');
+    const nextPreviewEl = document.getElementById('next-preview');
+    const loadingScreen = document.getElementById('loading-screen');
+    const progressFill = document.getElementById('progress-fill');
+    
+    // 音频相关
+    const bgm = document.getElementById('bgm');
+    const musicBtn = document.getElementById('music-btn');
+    let isMusicOn = false;
+    let audioCtx = null; // 用于合成音效
+
+    // --- 音频控制逻辑 ---
+    function initAudioContext() {
+        if (!audioCtx) {
+            audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        }
+    }
+
+    function playPopSound(level) {
+        if (!isMusicOn || !audioCtx) return;
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+
+        const osc = audioCtx.createOscillator();
+        const gainNode = audioCtx.createGain();
+
+        osc.connect(gainNode);
+        gainNode.connect(audioCtx.destination);
+
+        const frequency = 600 - (level * 30); 
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(frequency, audioCtx.currentTime);
+        osc.frequency.exponentialRampToValueAtTime(frequency * 0.5, audioCtx.currentTime + 0.1);
+
+        gainNode.gain.setValueAtTime(0.3, audioCtx.currentTime);
+        gainNode.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.15);
+
+        osc.start();
+        osc.stop(audioCtx.currentTime + 0.15);
+    }
+
+    musicBtn.addEventListener('click', () => {
+        isMusicOn = !isMusicOn;
+        initAudioContext(); 
+        
+        if (isMusicOn) {
+            musicBtn.innerText = '🎵';
+            bgm.volume = 0.5;
+            bgm.play().catch(e => console.log("BGM播放失败:", e));
+            if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+        } else {
+            musicBtn.innerText = '🔇';
+            bgm.pause();
+        }
+    });
+
+    document.body.addEventListener('click', () => {
+        if (isMusicOn && bgm.paused) {
+            bgm.play().catch(()=>{});
+        }
+        initAudioContext();
+    }, { once: true });
+
+
+    function preloadImages() {
+        let loadedCount = 0;
+        const total = UNI_THEME.length;
+
+        UNI_THEME.forEach((theme, index) => {
+            const img = new Image();
+            img.src = CDN_BASE + theme.name + ".png";
+            
+            const timeout = setTimeout(() => {
+                if (!img.complete) {
+                    img.src = "";
+                    onComplete(false);
+                }
+            }, 3000);
+
+            const onComplete = (success) => {
+                clearTimeout(timeout);
+                loadedImages[index] = img;
+                imageStatus[index] = success;
+                loadedCount++;
+                progressFill.style.width = (loadedCount / total) * 100 + '%';
+                
+                if (loadedCount === total) {
+                    setTimeout(() => {
+                        loadingScreen.style.display = 'none';
+                        initGame();
+                    }, 500);
+                }
+            };
+            
+            img.onload = () => onComplete(true);
+            img.onerror = () => {
+                onComplete(false); 
+            };
+        });
+    }
+
+    function initGame() {
+        canvas = document.getElementById('world');
+        ctx = canvas.getContext('2d');
+        width = container.clientWidth;
+        height = container.clientHeight;
+        canvas.width = width;
+        canvas.height = height;
+
+        engine = Engine.create();
+        engine.gravity.y = 1.2;
+
+        const ground = Bodies.rectangle(width / 2, height + wallThickness/2 - 10, width, wallThickness, { isStatic: true, render: { fillStyle: '#333' } });
+        const leftWall = Bodies.rectangle(0 - wallThickness/2, height / 2, wallThickness, height * 2, { isStatic: true, render: { fillStyle: '#333' } });
+        const rightWall = Bodies.rectangle(width + wallThickness/2, height / 2, wallThickness, height * 2, { isStatic: true, render: { fillStyle: '#333' } });
+        World.add(engine.world, [ground, leftWall, rightWall]);
+
+        setupInputs();
+        setupCollision();
+        
+        nextBallLevel = Math.floor(Math.random() * 3);
+        createNewBall();
+
+        requestAnimationFrame(gameLoop);
+    }
+
+    function gameLoop() {
+        Engine.update(engine, 1000 / 60);
+        ctx.clearRect(0, 0, width, height);
+        
+        // 警戒线
+        ctx.beginPath();
+        ctx.moveTo(0, dangerLineY);
+        ctx.lineTo(width, dangerLineY);
+        ctx.strokeStyle = "#e74c3c";
+        ctx.setLineDash([10, 10]);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = "#e74c3c";
+        ctx.font = "12px sans-serif";
+        ctx.fillText("挂科警戒线", 5, dangerLineY - 5);
+
+        const bodies = Composite.allBodies(engine.world);
+        bodies.forEach(body => {
+            if (body.label === 'wall') {
+                // 墙体不可见，或简单绘制
+                return;
+            }
+            if (body.label === 'fruit') {
+                drawBadge(ctx, body.position.x, body.position.y, body.circleRadius, body.level, body.angle);
+            }
+        });
+
+        if (currentBall && !isDropping && !gameOver) {
+            drawBadge(ctx, currentBall.x, currentBall.y, UNI_THEME[currentBall.level].radius, currentBall.level, 0);
+            
+            // 引导线
+            ctx.beginPath();
+            ctx.moveTo(currentBall.x, currentBall.y + UNI_THEME[currentBall.level].radius);
+            ctx.lineTo(currentBall.x, height);
+            ctx.strokeStyle = "rgba(0,0,0,0.3)"; // 加深一点颜色适应新背景
+            ctx.setLineDash([5, 5]);
+            ctx.stroke();
+            ctx.setLineDash([]);
+        }
+
+        if (!gameOver) checkGameOver();
+        requestAnimationFrame(gameLoop);
+    }
+
+    function drawBadge(context, x, y, radius, level, angle) {
+        const theme = UNI_THEME[level];
+        const hasImage = imageStatus[level];
+        const img = loadedImages[level];
+
+        context.save();
+        context.translate(x, y);
+        context.rotate(angle);
+
+        context.shadowColor = "rgba(0,0,0,0.15)";
+        context.shadowBlur = 4;
+        context.shadowOffsetY = 2;
+
+        if (hasImage && img.complete && img.naturalWidth !== 0) {
+            context.beginPath();
+            context.arc(0, 0, radius, 0, 2 * Math.PI);
+            context.fillStyle = "#fff"; 
+            context.fill();
+            context.clip();
+            const padding = radius * 0.1;
+            const size = (radius - padding) * 2;
+            context.drawImage(img, -radius + padding, -radius + padding, size, size);
+        } else {
+            context.shadowColor = "transparent";
+            context.beginPath();
+            context.arc(0, 0, radius, 0, 2 * Math.PI);
+            context.fillStyle = theme.color;
+            context.fill();
+
+            context.strokeStyle = "rgba(255,255,255,0.9)";
+            context.lineWidth = Math.max(1, radius * 0.05);
+            context.beginPath();
+            context.arc(0, 0, radius * 0.9, 0, 2 * Math.PI);
+            context.stroke();
+            
+            context.lineWidth = Math.max(1, radius * 0.02);
+            context.beginPath();
+            context.arc(0, 0, radius * 0.65, 0, 2 * Math.PI);
+            context.stroke();
+
+            context.fillStyle = "#fff";
+            context.textAlign = "center";
+            context.textBaseline = "middle";
+            
+            const fontSize = radius * 0.4;
+            context.font = `bold ${fontSize}px "Noto Serif SC", serif`;
+            context.fillText(theme.text, 0, -radius * 0.1);
+
+            context.font = `${radius * 0.18}px Arial`;
+            context.fillStyle = "rgba(255,255,255,0.8)";
+            context.fillText(theme.year, 0, radius * 0.35);
+
+            context.beginPath();
+            context.arc(-radius * 0.3, -radius * 0.3, radius * 0.25, 0, 2 * Math.PI);
+            context.fillStyle = "rgba(255,255,255,0.2)";
+            context.fill();
+        }
+
+        context.shadowColor = "transparent";
+        context.beginPath();
+        context.arc(0, 0, radius, 0, 2 * Math.PI);
+        context.strokeStyle = "rgba(0,0,0,0.1)";
+        context.lineWidth = 1;
+        context.stroke();
+
+        context.restore();
+    }
+
+    function createNewBall() {
+        const level = nextBallLevel;
+        nextBallLevel = Math.floor(Math.random() * 3);
+        updatePreview(nextBallLevel);
+        const radius = UNI_THEME[level].radius;
+        currentBall = { x: width / 2, y: 60, level: level };
+        isDropping = false;
+    }
+
+    function updatePreview(level) {
+        nextPreviewEl.innerHTML = '';
+        const pCanvas = document.createElement('canvas');
+        pCanvas.width = 45;
+        pCanvas.height = 45;
+        const pCtx = pCanvas.getContext('2d');
+        const radius = 22.5;
+        drawBadge(pCtx, 22.5, 22.5, radius, level, 0);
+        nextPreviewEl.appendChild(pCanvas);
+    }
+
+    function dropBall() {
+        isDropping = true;
+        const theme = UNI_THEME[currentBall.level];
+        const body = Bodies.circle(currentBall.x, currentBall.y, theme.radius, {
+            restitution: 0.4,
+            friction: 0.1,
+            label: 'fruit',
+            level: currentBall.level
+        });
+        World.add(engine.world, body);
+        setTimeout(() => { if (!gameOver) createNewBall(); }, 600);
+    }
+
+    function setupInputs() {
+        const move = (x) => {
+            if (gameOver || isDropping) return;
+            const r = UNI_THEME[currentBall.level].radius;
+            currentBall.x = Math.max(r + 10, Math.min(x, width - r - 10));
+        };
+        const release = () => { if (gameOver || isDropping) return; dropBall(); };
+
+        canvas.addEventListener('mousemove', e => {
+            const rect = canvas.getBoundingClientRect();
+            move(e.clientX - rect.left);
+        });
+        canvas.addEventListener('mouseup', release);
+        canvas.addEventListener('touchmove', e => {
+            e.preventDefault();
+            const rect = canvas.getBoundingClientRect();
+            move(e.touches[0].clientX - rect.left);
+        }, { passive: false });
+        canvas.addEventListener('touchend', release);
+    }
+
+    function setupCollision() {
+        Events.on(engine, 'collisionStart', (event) => {
+            const pairs = event.pairs;
+            for (let i = 0; i < pairs.length; i++) {
+                const bodyA = pairs[i].bodyA;
+                const bodyB = pairs[i].bodyB;
+
+                if (bodyA.label === 'fruit' && bodyB.label === 'fruit' && bodyA.level === bodyB.level) {
+                    if (bodyA.toRemove || bodyB.toRemove) continue;
+                    bodyA.toRemove = true;
+                    bodyB.toRemove = true;
+                    
+                    const newLevel = bodyA.level + 1;
+                    
+                    playPopSound(newLevel);
+
+                    const midX = (bodyA.position.x + bodyB.position.x) / 2;
+                    const midY = (bodyA.position.y + bodyB.position.y) / 2;
+
+                    World.remove(engine.world, [bodyA, bodyB]);
+                    score += UNI_THEME[bodyA.level].score;
+                    scoreEl.innerText = score;
+
+                    if (newLevel < UNI_THEME.length) {
+                        const newTheme = UNI_THEME[newLevel];
+                        const newBody = Bodies.circle(midX, midY, newTheme.radius, {
+                            restitution: 0.3, label: 'fruit', level: newLevel
+                        });
+                        World.add(engine.world, newBody);
+                    } else {
+                        score += 2024;
+                        scoreEl.innerText = score;
+                    }
+                }
+            }
+        });
+    }
+
+    let gameOverTimer = null;
+    function checkGameOver() {
+        const bodies = Composite.allBodies(engine.world);
+        let isDanger = false;
+        for (let body of bodies) {
+            if (body.label === 'fruit' && !body.isStatic) {
+                if (body.position.y < dangerLineY && Math.abs(body.velocity.y) < 0.2 && body.position.y > 0) {
+                    isDanger = true;
+                    break;
+                }
+            }
+        }
+        if (isDanger) {
+            if (!gameOverTimer) gameOverTimer = setTimeout(() => endGame(), 2000);
+        } else {
+            if (gameOverTimer) { clearTimeout(gameOverTimer); gameOverTimer = null; }
+        }
+    }
+
+    function endGame() {
+        gameOver = true;
+        finalScoreEl.innerText = score;
+        gameOverEl.style.display = 'flex';
+        if (isMusicOn) {
+            bgm.pause();
+        }
+    }
+
+    window.resetGame = function() {
+        World.clear(engine.world);
+        Engine.clear(engine);
+        gameOver = false;
+        score = 0;
+        scoreEl.innerText = '0';
+        gameOverEl.style.display = 'none';
+        
+        const ground = Bodies.rectangle(width / 2, height + wallThickness/2 - 10, width, wallThickness, { isStatic: true, render: { fillStyle: '#333' } });
+        const leftWall = Bodies.rectangle(0 - wallThickness/2, height / 2, wallThickness, height * 2, { isStatic: true, render: { fillStyle: '#333' } });
+        const rightWall = Bodies.rectangle(width + wallThickness/2, height / 2, wallThickness, height * 2, { isStatic: true, render: { fillStyle: '#333' } });
+        World.add(engine.world, [ground, leftWall, rightWall]);
+        
+        if (isMusicOn) {
+            bgm.currentTime = 0;
+            bgm.play().catch(()=>{});
+        }
+
+        createNewBall();
+    };
+
+    window.onload = preloadImages;
+</script>
+</body>
+</html>
